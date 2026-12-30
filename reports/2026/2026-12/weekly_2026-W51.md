@@ -1,19 +1,14 @@
-# 从模型适配到异构训练
+# AI 技术每周进展汇总 · 2026-W51
 
-> 周报 · 2026-W51 · AI 辅助整理，技术细节以原始发布为准。
+- **周期**：2026-12-14 ~ 2026-12-18
+- **生成时间**：2026-12-18 08:00 (Asia/Shanghai)
+- **数据来源**：daily_reports/*_2026-12-18.md（8 个方向当周文件全部齐全）
 
-## 本期重点
+---
 
-1. **DeepSeek-V4.1-Flash-1214（12-14，MIT，权重同日开源）并公开「NVIDIA + Ascend 950DT 联合训练」**：国产加速卡首次进入主力旗舰 Flash 训练路径；同时公开 `Internal-RSI-Infra-Bench` 与 `Internal-Ascend-Kernel-Bench` 两个“自造能力”基准，是本周信息量最大的一条。
-2. **Megatron Core 0.21.0 发布（12-17）**，七大块变更；MFSDP v2 按 mesh 轴独立 barrier 通道、dense/expert 分片策略解耦，shared-prefix packed batch 一次打通 RL packer / 注意力 / SSM 三条路径。
-3. **FlashAttention 4 beta44 把 `head_dim=512` 铺到 Blackwell 全系（SM100/103/107）**，并落地 `128+512` GQA MLA decode；用 MLA/长头维度的团队值得升。
-4. **形式化验证长成体系**：VeriTile（Lean 验 Triton，176/177 通过）、KCert（Rocq 验 pass 库，LLM 成本降 30–41%）、TensorRace / SentryWard、“kernel 正确性必须被证明”从论文变工程线。
-5. **DeepSpeed 0.20.3 用 TorchAO 适配器接 HiFloat8，首发目标是 Ascend 950DT**；实验性 CUDA FP8 dense 同步开放（单节点 +1.8~2.4%）。
-6. **KV cache 成为三家推理引擎共同技术债**：TRT-LLM rc7 的 KV manager V2 存在 chunked prefill 超容量即 crash 的阻断级问题，vLLM 一周 5 个连环 KV Offload bugfix；同期投机解码语料泄漏已在 SGLang/vLLM 双引擎复现。
-7. **Agentic RL 焦点转向 rollout 效率与奖励攻击预警**：多模态 agent-loop 的 special-token 占位符是本周最集中雷区（verl/AReaL 同周修），MolmoWeb2 公开全链路 RL 配方（2B/8GB 可跑）。
-8. **GitHub 上「Skydive 替代战」72 小时成型**：freefall（3 天 2.5 万星）、opensky、DeskDive 三条语音+看屏桌面 agent；同期大厂集体圈地技能生态（Anthropic / Google / Salesforce / OpenAI / Cursor）。
+## 1. Megatron / 训练框架
 
-## Megatron / 训练框架
+📄 来自 `megatron_2026-12-18.md`
 
 - **Megatron Core 0.21.0 于 12-17 发布**，本月最大节点；changelog 覆盖 Inference / FSDP / MoE / DSA / 量化 / CUDA Graph / CI 七大块，主线从 0.20.1 跨到 0.21。26.x 容器系列本周无新标签。
 - **MFSDP v2 重构方向明确**：按 mesh 轴给独立对称内存 barrier 通道，分片梯度保持优化器布局、`partial_grad` 尊重 `grad_comm_dtype`、dense 与 expert 分片策略解耦——为 MoE+dense 混合模型的通信/计算彻底分离铺路。
@@ -23,7 +18,9 @@
 - **原生 PEFT (LoRA) 进入主线 ([PEFT 1] #9765)**，同时有 HF PEFT adapter 导出 PR；MoE upcycling 修复 `fix GLU splitting, Squared-ReGLU scaling, and biases (#10486)`；CI flaky 批量 quarantine + 挂死 rank 主动退出修复。
 - 📄 论文侧仅 2 篇命中（NexTron RAM-centric 训练引擎、RedRSI-RL agent 自改进后训练栈），检索 arXiv 需过滤同名天体物理 MEGATRON 论文。
 
-## AI Infra · 推理
+## 2. AI Infra · 推理
+
+📄 来自 `ai_infra_inference_2026-12-18.md`
 
 - **版本节奏**：窗口内唯一 release 是 TensorRT-LLM `v1.4.0rc7`（12-15）；vLLM `v0.35.0`（12-08）与 SGLang `v1.0.0`（12-04）均在窗口外，两项目本周以 fix/refactor/CI 为主，处大版本后收敛期。窗口内 merged：vLLM 571 / SGLang 618 / TRT-LLM 293。
 - **KV cache 分层与卸载是三家引擎共同的技术债集中区**：vLLM 一周 5 个连环 KV Offload bugfix；TRT-LLM rc7 已知问题清单暴露 KV cache manager V2 未稳定——chunked prefill + 超容量请求直接 crash 整个 server，是生产部署硬阻断项。
@@ -33,7 +30,9 @@
 - **AMD 侧进展务实**：vLLM Ergo MI355X recipe 按并发点分别调参并附 1 小时实测，c64 从 39.3k → 44.2k tokens/s/GPU，代价是 c4 从 4.95k 回退到 4.61k。
 - 📄 论文风向：投机解码的“语料 / 树构建 / draft 训练”三层同时被优化（ReTree、WETAP、DraftBridge、SpeCo 四篇，窗口内投机解码共 6 篇）。
 
-## AI Infra · 训练
+## 3. AI Infra · 训练
+
+📄 来自 `ai_infra_training_2026-12-18.md`
 
 - **FlashAttention 4 `fa4-v4.0.0.beta44`**：SM100/103/107 `head_dim=512` forward 与 `128+512` GQA MLA decode 落地；SM100 backward 跳过对角外 causal mask、2CTA 改用 constant cluster destination；SM90 按 16MB K/V 预算切 L2。同时修掉 block-sparse backward 的 mask_mod 契约不匹配这类“静默算错”bug。
 - **Triton 无 release，但 GSan 扩到 AMD gfx1250**（处理 AMD workgroup 可抢占迁移、用 wave 级 try-lock）；FPSan 主动回退自己拖慢 GB300 NVFP4 matmul 的 i16 dot 优化（`#13306`，MMA 内循环 local load 从 0 变成 190 次）。
@@ -43,7 +42,9 @@
 - **形式化验证从单篇论文长成体系**：VeriTile（Lean 验证 Triton，176/177 实数目标通过）、KCert（Rocq 验证 pass 库，LLM 成本降 30–41%）共同选择“验证可复用 pass/语义而非单个 kernel”；KernelFuser 指出“输出正确但改坏参数更新”的真实风险。
 - **Rubin 代码级信号**：Gluon `#13291` 出现 `tcgen05_fence`（标题写明 for Blackwell and Rubin）。
 
-## GitHub Trending
+## 4. GitHub Trending
+
+📄 来自 `github_trending_2026-12-18.md`
 
 - **「Skydive 替代战」72 小时成型**：新建库里 4 个出现 3 个 OpenAI Skydive「语音+看屏幕操作桌面」替代——`walidboulanouar/freefall`（12-15 建库，25,561 星 / 4,520 fork，Python，macOS）、`saadkamal/opensky`（4,734 星，跨平台）、`lymvista/DeskDive`（2,213 星，Rust，~17MB，<6ms 截屏）。本周真实新赛道，下周需复核是否留存。
 - **「上下文工程」取代「模型能力」成为主线**：context-mode（+6,499）、last30days-skill（月 +17,534）、claude-code-best-practice、khazix-skills——前十中 4 个在解决“别把上下文撑爆”；推理引擎（magnitude / basalt）是另一条独立主线。
@@ -52,7 +53,9 @@
 - **核对缺口**：本期 API 配额两次打满（/repos 与 search 各一次），`repo:` 核对从全量退化为抽样 18 个，另有 8 个项目仅 Trending 单源、未交叉验证（khazix-skills、sf-skills、stitch-skills、superpowers、CLI-Anything 等）。
 - 其他新面孔：`anomalyco/blood`（零 unsafe 安全系统语言，2,383 星）、`azakhary/humanoit`（开源 3D 角色编辑器 1,568 星）、`Exploit-Garbage/Plumb`（多 agent 自主 0-day 研究，814 星）。
 
-## LLM · 国内
+## 5. LLM · 国内
+
+📄 来自 `llm_cn_2026-12-18.md`
 
 - **DeepSeek-V4.1-Flash-1214（12-14 发布，权重同日开源，MIT，fp8）**：本周国内唯一真正的版本发布，主攻长程 agent / Computer Use，API 仍走 `deepseek-flash` 别名、定价不变；HF 仓库 3,574 likes / 66,827 downloads，`image-text-to-text`（Flash 已多模态）。
 - **训练硬件是最值得抄的一条**：官方明确“jointly trained on NVIDIA **and Ascend 950DT** GPUs”，国产加速卡首次进入主力旗舰 Flash 的训练路径；并公开 `Internal-Ascend-Kernel-Bench`（考模型写 Ascend kernel）与 `Internal-RSI-Infra-Bench`（分布式并行/RL infra/集群故障诊断）。
@@ -63,7 +66,9 @@
 - **MiniMax 纯研究周**：自家论文 `2612.26994` 公开 H3 的 diffusion RL 配方（`Flow-GRPO-Fast`、`DiffusionART-Flash`，“大幅减少 timestep 即可效率获益而不损质量”）；第三方 EtherWM（`2612.26939`）拿冻结 33B MiniMax-H3 当机器人 world model 底座，PSNR 20.2 vs 17.6，WorldArena 7 项赢 5 项。
 - **口径教训**：必须用 `createdAt` + release commit 标题判定“真发布”，而非 lastModified（否则会把 Kimi 的 tokenizer 修复误判为新版本）；`qwen.ai/blog` 与 `kimi.com/blog` JS 正文抓不到，本期未验证。
 
-## LLM · 国际
+## 6. LLM · 国际
+
+📄 来自 `llm_intl_2026-12-18.md`
 
 - **一句话：“没有更大的模型，只有更便宜的前沿和更专门的 agent”**。竞争叙事从“谁更强”转向“单位任务成本”：OpenAI 用“同分 1/10 成本”（$4.40 vs $49.98）、Mistral 5 用 7B/24B 激活打“1/10 体积”；Datadog 反馈“一半 token 拿到同等结果”。
 - **OpenAI GPT‑6.3 Astra**：把竞争钉在单位任务成本，同时把音频当 token 处理、视频帧联合编码，多模态从“接工具”转向“原生输入”；另一条线是安全专用模型 GPT‑6 Cyber（NGINX HTTP/2 漏洞挖掘、Firefox 146 bug）。
@@ -73,7 +78,9 @@
 - **公开 benchmark 正在失效**：Mistral 用自家 monorepo 的 200 个 PR 建私有评测，指公开 agentic 基准“饱和且被污染”；OpenAI 也开始大量引用内部基准（Data Science internal）。
 - **论文侧反直觉结论**：循环深度 ≠ 推理深度，等算力下长 CoT 更划算，循环的价值在延迟/显存/长度受限场景；VLM 在真实开放世界仍落后闭源 14–38 个百分点。
 
-## veRL / RL 训练框架
+## 7. veRL / RL 训练框架
+
+📄 来自 `verl_2026-12-18.md`
 
 - **依赖大版本换血是本周边界条件**：vLLM 0.35.0 + Transformers 5.24.1 + VeOmni 0.1.15 一次性落地（#9229），伴随 torch 2.14 与 aarch64 wheel 兼容处理；引出的多模态占位符断裂被 #9326 当天修掉，暴露多模态路径缺端到端 CI 保护。
 - **算法侧实质进展是 TRIAGE**：把“rollout 与 learner 的 mismatch”从被动指标（`rollout_corr/k3_kl`）变成损失函数里的主动项，NVFP4 训练 KL 减半、深尾 token 减少 94%，但依赖阈值标定（token-mean vs seq-mean）、尚未默认开启。
@@ -82,7 +89,9 @@
 - **控制面 bug 已成主要风险面**（不报错但行为错误）：#9260 无界等待、#9246 强制 expandable_segments、#9252 配置被静默忽略、#9251 dummy 权重随机 draft head；量化一致性出现“文档 vs 实现”裂缝（#9309 / #9312 / #9313，同一外部用户两天内连续提交）。
 - **新仓库 `verl-project/verl-SpeCo`**；本周合入 36 PR / 新建 21 issue；外部研究把 verl 当基线：NexTron 拿 veRL 做 GRPO 吞吐对照（领先 1.3–3.3x）、StackEvolve 在 verl 上做 agent 自动调优（整步 2.32x）。
 
-## Agentic RL
+## 8. Agentic RL
+
+📄 来自 `agentic_rl_2026-12-18.md`
 
 - **竞争焦点从算法转到“每 GPU-hour 有效轨迹数”**：本周 6 篇论文（QwenKeep、ST-DAG、PACE、TraceGym、TRIAL、ArtRL）+ verl/AReaL 批量修复全部指向 rollout 侧调度、复用、失败重放与难度匹配——多轮 + 工具调用使同步 rollout 的 decode 效率天然衰减，系统收益开始大于损失函数收益。
 - **多模态 agent-loop 是当前最集中的正确性雷区**：verl `#9326`/`#9229`、AReaL `#2171`/`#2167` 同周修同一类问题——Qwen 系列把 image/video placeholder 注册为 special token，折叠/解码/回传环节任一 `skip_special_tokens` 或时间戳展开不一致就崩；做 VLM agent RL 应先查这条链路。
@@ -91,3 +100,18 @@
 - **框架侧**：verl 最活跃；OpenRLHF 合并 REINFORCE-K（精确不裁剪重要性权重 + reverse-KL）；AReaL 一天 8 提交（rollout 预算/信用分配/RDMA）；TRL v1.20.0 用 Triton kernel 把 Qwen4 indexed attention 在 64k 下加速 6.4×；slime 停 12-04、ROLL 停 12-09、LLaMA-Factory 停 5 月（本周无活动）；Agent-Lightning 窗口内零提交（最新 v1.0.4，12-09）。
 - **两个框架侧信号**：昇腾已成为 verl/AReaL/ROLL 的常规 CI 目标（多模态 GRPO on Ascend、FSDP2 示例）；异步/off-policy 正确性被三家同周严肃处理（REINFORCE-K、stale-rollout token loss masking、截断轨迹奖励保留）。
 - **环境本身成瓶颈**：RSI-Audit 直接考“agent 能否找出别人 RL 环境/判分器的错误”——LLM 造 benchmark 的速度已超人类校验速度，建议把“环境单测 + 判分器回归”纳入 CI。
+
+---
+
+## 本周最重要的 5-8 条
+
+1. **DeepSeek-V4.1-Flash-1214（12-14，MIT，权重同日开源）并公开「NVIDIA + Ascend 950DT 联合训练」**：国产加速卡首次进入主力旗舰 Flash 训练路径；同时公开 `Internal-RSI-Infra-Bench` 与 `Internal-Ascend-Kernel-Bench` 两个“自造能力”基准，是本周信息量最大的一条。
+2. **Megatron Core 0.21.0 发布（12-17）**，七大块变更；MFSDP v2 按 mesh 轴独立 barrier 通道、dense/expert 分片策略解耦，shared-prefix packed batch 一次打通 RL packer / 注意力 / SSM 三条路径。
+3. **FlashAttention 4 beta44 把 `head_dim=512` 铺到 Blackwell 全系（SM100/103/107）**，并落地 `128+512` GQA MLA decode；用 MLA/长头维度的团队值得升。
+4. **形式化验证长成体系**：VeriTile（Lean 验 Triton，176/177 通过）、KCert（Rocq 验 pass 库，LLM 成本降 30–41%）、TensorRace / SentryWard、“kernel 正确性必须被证明”从论文变工程线。
+5. **DeepSpeed 0.20.3 用 TorchAO 适配器接 HiFloat8，首发目标是 Ascend 950DT**；实验性 CUDA FP8 dense 同步开放（单节点 +1.8~2.4%）。
+6. **KV cache 成为三家推理引擎共同技术债**：TRT-LLM rc7 的 KV manager V2 存在 chunked prefill 超容量即 crash 的阻断级问题，vLLM 一周 5 个连环 KV Offload bugfix；同期投机解码语料泄漏已在 SGLang/vLLM 双引擎复现。
+7. **Agentic RL 焦点转向 rollout 效率与奖励攻击预警**：多模态 agent-loop 的 special-token 占位符是本周最集中雷区（verl/AReaL 同周修），MolmoWeb2 公开全链路 RL 配方（2B/8GB 可跑）。
+8. **GitHub 上「Skydive 替代战」72 小时成型**：freefall（3 天 2.5 万星）、opensky、DeskDive 三条语音+看屏桌面 agent；同期大厂集体圈地技能生态（Anthropic / Google / Salesforce / OpenAI / Cursor）。
+
+---

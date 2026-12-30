@@ -6,7 +6,7 @@ const date=r=>r.date.replaceAll('-','.')
 const href=r=>'#read/'+r.id
 const tags=['Megatron','SGLang','MoE','verl','Agentic RL','KV Cache']
 const toText=html=>{const el=document.createElement('div');el.innerHTML=html;return el.textContent}
-const texts=reports.map(r=>[r.title,r.period,...r.sections.map(s=>s.title+' '+toText(s.html))].join('\n').toLowerCase())
+const texts=reports.map(r=>[r.title,r.originalTitle,r.period,...r.sections.map(s=>s.title+' '+toText(s.html))].join('\n').toLowerCase())
 const tagLink=t=>'<a class="tag" href="#graph/'+encodeURIComponent(t)+'">'+escapeHtml(t)+'</a>'
 function terrain(){
  let lines='',dots=''
@@ -40,13 +40,14 @@ const chosen=[
 ]
 function heading(small,big){return '<div class="over">'+small+'</div><h1>'+big+'<em>.</em></h1>'}
 function home(){
- const focus=latest.period==='2026-W52'?chosen:latest.sections.filter(s=>!s.lead).slice(0,4).map(s=>[latest.kind,s.title,s.title])
+ const picks=latest.sections.filter(s=>!s.lead&&s.title!=='正文'&&!s.title.startsWith('来源')).slice(0,4)
+ const focus=latest.period==='2026-W52'?chosen:(picks.length?picks:latest.sections.slice(0,1)).map(s=>[latest.kind,s.title==='正文'?toText(s.html).trim().slice(0,50):s.title,s.title])
  content.innerHTML='<section class="hero"><div>'+heading('DANER　/　TECH RADAR','技术雷达')+'<p>追踪大模型训练、推理和智能体的进展，<br>记录那些值得再看一眼的变化。</p></div>'+terrain()+'</section>'+
  '<section class="featured"><div class="feature"><div class="over"><i></i> 最新'+latest.kind+'　 /　 '+date(latest)+'</div><h2><a href="'+href(latest)+'">'+escapeHtml(latest.title)+'</a></h2><a class="action" href="'+href(latest)+'">阅读完整'+latest.kind+'</a></div><div class="picks">'+focus.map(([t,title,section],i)=>{
- const ix=latest.sections.findIndex(s=>s.title.toLowerCase().includes(section.toLowerCase()))
+ const ix=latest.sections.findIndex(s=>section==='本期重点'?s.lead:s.title.toLowerCase().includes(section.toLowerCase()))
  return '<a href="'+href(latest)+'/'+Math.max(ix,0)+'"><div><small>'+t+'</small><strong>'+escapeHtml(title)+'</strong></div></a>'
  }).join('')+'</div></section>'+
- '<div class="sectionHead"><h2>往期精选</h2><a href="#archive">全部 '+reports.length+' 期</a></div>'+list([reports[1],reports.find(r=>r.kind==='月报'),reports.find(r=>r.kind==='日报')].filter(Boolean))
+ '<div class="sectionHead"><h2>往期精选</h2><a href="#archive">全部 '+reports.length+' 期</a></div>'+list([...new Set([reports[1],reports.find(r=>r.kind==='月报'),reports.find(r=>r.kind==='日报'),...reports].filter(r=>r&&r!==latest))].slice(0,3))
 }
 function list(items,topic='',q=''){
  return '<div class="list">'+items.map(r=>{
@@ -87,7 +88,14 @@ function article(id,section){
  const r=reports.find(d=>d.id===id);if(!r)return home()
  document.title=r.title+' · daner.'
  const index=reports.indexOf(r)
- content.innerHTML='<section class="reader"><aside><a href="#archive">往期归档</a><div class="over">本期目录</div>'+r.sections.map((s,i)=>'<a href="'+href(r)+'/'+i+'">'+escapeHtml(s.title)+'</a>').join('')+'</aside><article><div class="over">'+r.kind+'　 /　 '+r.period+'　 /　 '+date(r)+'</div><h1>'+escapeHtml(r.title)+'</h1><p class="note">历史汇总 · AI 辅助整理，未逐项核验。版本、指标及观点请以原始发布为准。</p><details><summary>本期目录</summary>'+r.sections.map((s,i)=>'<a href="'+href(r)+'/'+i+'">'+escapeHtml(s.title)+'</a>').join('')+'</details>'+r.sections.map((s,i)=>'<section id="part'+i+'" class="'+(s.lead?'lead':'')+'"><h2>'+escapeHtml(s.title)+'</h2>'+s.html+'</section>').join('')+'<h2>继续探索</h2>'+r.tags.map(tagLink).join('')+'<div class="next">'+(reports[index+1]?'<a href="'+href(reports[index+1])+'">上一期</a>':'')+'<a href="#archive">所有报告</a>'+(reports[index-1]?'<a href="'+href(reports[index-1])+'">下一期</a>':'')+'</div></article></section>'
+ const lead=r.sections.find(s=>s.lead)
+ const intro=lead?Array.from(new DOMParser().parseFromString(lead.html,'text/html').querySelectorAll('li strong:first-child, h3')).slice(0,6).map(el=>el.textContent.trim()).filter(t=>t.length>5):[]
+ const guide=intro.length&&r.sections.indexOf(lead)>1?'<div class="guide"><strong>本期导读</strong><ul>'+intro.map(t=>'<li>'+escapeHtml(t)+'</li>').join('')+'</ul></div>':''
+ content.innerHTML='<section class="reader"><aside><a href="#archive">往期归档</a><div class="over">本期目录</div>'+r.sections.map((s,i)=>'<a href="'+href(r)+'/'+i+'">'+escapeHtml(s.title)+'</a>').join('')+'</aside><article><div class="over">'+r.kind+'　 /　 '+r.period+'　 /　 '+date(r)+'</div><h1>'+escapeHtml(r.originalTitle)+'</h1><p class="note"><a rel="noopener" target="_blank" href="https://github.com/daneren/daneren.github.io/blob/main/'+r.source+'">查看 Markdown 原文</a>　·　AI 辅助整理，观点及指标请以原始发布为准。</p>'+guide+'<details><summary>本期目录</summary>'+r.sections.map((s,i)=>'<a href="'+href(r)+'/'+i+'">'+escapeHtml(s.title)+'</a>').join('')+'</details>'+r.sections.map((s,i)=>'<section id="part'+i+'" class="'+(s.lead?'lead':'')+'">'+(s.title==='正文'?'':'<h2>'+escapeHtml(s.title)+'</h2>')+s.html+'</section>').join('')+'<h2>继续探索</h2>'+r.tags.map(tagLink).join('')+'<div class="next">'+(reports[index+1]?'<a href="'+href(reports[index+1])+'">上一期</a>':'')+'<a href="#archive">所有报告</a>'+(reports[index-1]?'<a href="'+href(reports[index-1])+'">下一期</a>':'')+'</div></article></section>'
+ document.querySelectorAll('article table').forEach(table=>{
+  const labels=[...table.querySelectorAll('thead th')].map(th=>th.textContent)
+  table.querySelectorAll('tbody tr').forEach(tr=>[...tr.cells].forEach((td,i)=>td.dataset.label=labels[i]||''))
+ })
  if(section&&$('#part'+section))$('#part'+section).scrollIntoView()
 }
 function render(){

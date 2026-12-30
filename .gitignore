@@ -10,3 +10,4 @@ node_modules/
 /.sync-lock/
 /deliveries/
 *.log
+/docs/index.html

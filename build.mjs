@@ -1,5 +1,7 @@
 import { readFileSync as read, readdirSync, mkdirSync, writeFileSync, existsSync, lstatSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { unified } from 'unified'
 import parse from 'remark-parse'
 import gfm from 'remark-gfm'
@@ -37,7 +39,7 @@ const terms=topics.map((n)=>new RegExp(n==='KV Cache'?'KV(?:[ -]?Cache| 缓存| 
 const types={daily_summary:'日报',weekly:'周报',monthly:'月报',quarterly:'季报',semiannual:'半年报',annual:'年报'}
 const plain=s=>s.replace(/[*_#\x60]/g,'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').trim()
 function dated(s){
- const [y,n]=s.split('-')
+ const [y,n='12']=s.split('-')
  if(n.startsWith('W')){
   const d=new Date(Date.UTC(+y,0,4))
   d.setUTCDate(4-(d.getUTCDay()+6)%7+7*(Number(n.slice(1))-1)+4)
@@ -53,47 +55,62 @@ const archives=new Map()
 function inputs(folder,recurse){
  if(!existsSync(folder))return
  for(const entry of readdirSync(folder,{withFileTypes:true})){
-  if(entry.isDirectory()&&recurse&&/^\d{4}(?:-\d\d)?$/.test(entry.name))inputs(join(folder,entry.name),true)
-  if(entry.isFile()&&entry.name.endsWith('.md'))archives.set(entry.name,join(folder,entry.name))
+  if(entry.isDirectory()&&recurse&&!entry.name.startsWith('.'))inputs(join(folder,entry.name),true)
+  if(entry.isFile()&&entry.name.endsWith('.md')&&!entry.name.startsWith('.')&&entry.name!=='README.md'){
+   if(archives.has(entry.name)&&!folder.startsWith('.staging'))throw Error('重复文件名 '+entry.name)
+   archives.set(entry.name,join(folder,entry.name))
+  }
  }
 }
 inputs(root,true)
 if(!process.env.RADAR_REPORTS)inputs('.staging',false)
 for(const [file,path] of [...archives.entries()].sort()){
  const m=/^(daily_summary|weekly|monthly|quarterly|semiannual|annual)_(\d{4}(?:-(?:\d\d(?:-\d\d)?|W\d\d|Q[1-4]|H[12]))?)\.md$/.exec(file)
- if(!m)continue
- const [,kind,period]=m
- if(lstatSync(path).isSymbolicLink())throw Error('Refusing linked input')
- const raw=read(path,'utf8').replaceAll('\r','')
- const incoming=path.startsWith('.staging/')
- if(incoming&&(!/^<!-- radar-public -->\n/.test(raw)||!/^## (?:本期重点|今日全局要点)/m.test(raw)||!/^## 来源/m.test(raw)||!raw.includes('https://')))throw Error('新报告缺少公开标记、重点或来源 '+file)
- if(incoming&&(blocked.test(raw)||/https?:\/\/(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)|内部资料|公司机密|禁止外传|密钥|钉钉群|收件人|gh[pousr]_|github_pat_|AKIA[A-Z0-9]{16}|!\[.*?\]\(|<(?:script|iframe|img|object|embed)\b/i.test(raw)))throw Error('新报告需复查公开范围 '+file)
- if(/8 个方向的源文件全部缺失|已聚合日报[^：\n]*：0 份|去重后有效.*?：0 条/.test(raw))continue
- const parts=raw.split(/^## /m)
- const sections=[]
- for(const part of parts.slice(1)){
-  const [head,...lines]=part.split('\n')
-  if(/子报告清单|跟踪列表|任务变更|数据链路告警/.test(head))continue
-  const body=lines.map(l=>l.replace('内部镜像同步可搭便车。','').replace('若内部仍基于','若仍基于').replace('内部评审模板','评审模板').replace('盘点内部是否','盘点是否').replace('对内部 fork','对既有 fork').replace('子报告详见附件。','')).filter(l=>!(/^(?:📄|.*daily_reports\/|.*\.md[）\x60]|.*tracking_list\.json|.*(?:执行命令|定时任务|收件人|邮件投递))/.test(l)||blocked.test(l))).join('\n').trim().replace(/---\s*$/,'').trim()
-  if(!body||blocked.test(head))continue
-  const title=plain(head).replace(/^[一二三四五六七八九十\d]+[.、．]\s*/,'').replace(/[📄⚠️🌐]/gu,'').trim()
-  const lead=/全局要点|最重要|范式级变化|本期重点/.test(head)
-  const html=String(markdown.processSync(body))
-  const tags=topics.filter((t,i)=>terms[i].test(body))
-  sections.push({title:lead?'本期重点':title,lead,html,tags,body})
+ if(!m&&(process.env.RADAR_REPORTS||path.startsWith('.staging')))continue
+ let day
+ if(!m){
+  day=file.match(/\d{4}-\d\d-\d\d/)?.[0]
+  if(!day)day=execFileSync('git',['log','-1','--format=%cs','--',path],{encoding:'utf8'}).trim()||new Date().toISOString().slice(0,10)
  }
- sections.sort((a,b)=>Number(b.lead)-Number(a.lead))
- if(!sections.length)continue
- const id=kind+'-'+period
+ const [,kind,period]=m||['','daily_summary',day]
+ if(lstatSync(path).isSymbolicLink())throw Error('Refusing linked input')
+ const original=read(path,'utf8')
+ const raw=original.replaceAll('\r','')
+ const incoming=path.startsWith('.staging/')
+ if(/(?:api_key|password|access_token)\s*[=:]\s*["']?[A-Za-z0-9_./+~-]{14,}|gh[pousr]_[a-z0-9]{26,}|github_pat_[a-z0-9_]{40,}|AKIA[A-Z0-9]{16}|-----BEGIN [\w ]*PRIVATE KEY-----/i.test(raw))throw Error('检测到凭据格式，请在本地核查 '+file)
+ if(blocked.test(raw)||/内部资料|禁止外传|密钥|收件人/i.test(raw))console.warn('::warning::请复核 '+file+' 的公开内容。未删改正文。')
+ if(!raw.trim())throw Error('空文件 '+file)
+ const tree=markdown.parse(raw)
+ const heading=tree.children.find(n=>n.type==='heading'&&n.depth===1)
+ const title=heading?raw.slice(heading.position.start.offset,heading.position.end.offset).replace(/^#\s+/,''):file.slice(0,-3)
+ const groups=[]
+ for(const node of tree.children){
+  if(node===heading)continue
+  if(node.type==='heading'&&node.depth===2){
+   groups.push({title:raw.slice(node.position.start.offset,node.position.end.offset).replace(/^##\s+/,''),nodes:[]})
+  }else{
+   if(!groups.length)groups.push({title:'正文',nodes:[]})
+   groups.at(-1).nodes.push(node)
+  }
+ }
+ const sections=groups.map(({title,nodes})=>{
+  const md={type:'root',children:nodes}
+  const html=markdown.stringify(markdown.runSync(md))
+  const tags=topics.filter((t,i)=>terms[i].test(title+' '+html))
+  return {title,lead:/全局要点|最重要|范式级变化|本期重点/.test(title),html,tags}
+ })
+ if(!sections.length)throw Error('空报告 '+file)
+ const id=kind+'-'+period+(m?'':'-'+createHash('sha256').update(file).digest('hex').slice(0,10))
  const dates=dated(period)
- const title=(period.startsWith('2026-')&&labels[period.slice(5)])||plain(parts[0].split('\n').find(s=>s.startsWith('# '))||period)
- if(blocked.test(title)||!sections.some(s=>s.lead))throw Error('报告缺少导读或标题不适合公开 '+file)
- const doc='# '+title+'\n\n> '+types[kind]+' · '+period+' · AI 辅助整理，技术细节以原始发布为准。\n\n'+sections.map(s=>'## '+s.title+'\n\n'+s.body).join('\n\n')+'\n'
- const out=join('reports',dates.slice(0,4),dates.slice(0,7),file)
- if(incoming||process.env.RADAR_REPORTS)save(out,doc)
- for(const s of sections)delete s.body
+ const out=incoming||process.env.RADAR_REPORTS?join('reports',dates.slice(0,4),dates.slice(0,7),file):path
+ if(incoming||process.env.RADAR_REPORTS){
+  if(existsSync(out)&&read(out,'utf8')!==original)throw Error('与存档同名且内容不同，请人工核对 '+file)
+  save(out,original)
+ }
+ const caption=(m&&period.startsWith('2026-')&&labels[period.slice(5)])||title
+ const digest=createHash('sha256').update(original).digest('hex')
  const tags=topics.filter(t=>sections.some(s=>s.tags.includes(t)))
- reports.push({id,title,period,kind:types[kind],date:dates,sections,tags})
+ reports.push({id,title:caption,originalTitle:title,source:out.split('/').map(encodeURIComponent).join('/'),digest,period,kind:types[kind],date:dates,sections,tags})
 }
 reports.sort((a,b)=>b.date.localeCompare(a.date))
 if(!reports.length)throw Error('没有可展示的技术报告')

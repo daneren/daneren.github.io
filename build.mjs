@@ -36,6 +36,10 @@ const labels = {
 }
 const topics=['Megatron','SGLang','vLLM','Agentic RL','MoE','verl','推理','DeepSeek','强化学习','CUDA','KV Cache','NCCL','FP8','DeepSpeed','Triton','MTP','GRPO','RLVR','Qwen','OpenRLHF','FSDP','AReaL','Rollout','量化']
 const terms=topics.map((n)=>new RegExp(n==='KV Cache'?'KV(?:[ -]?Cache| 缓存| 池)':n==='Agentic RL'?'Agentic[ -]RL':n,'i'))
+const directions={
+ megatron:'Megatron',ai_infra_inference:'AI Infra 推理引擎',ai_infra_training:'AI Infra 训练基础设施',
+ github_trending:'GitHub 热门',llm_cn:'国内大模型',llm_intl:'国际大模型',verl:'verl',agentic_rl:'Agentic RL + Agent-Lightning'
+}
 const types={daily_summary:'日报',weekly:'周报',semimonthly:'半月报',monthly:'月报',quarterly:'季报',semiannual:'半年报',annual:'年报'}
 const plain=s=>s.replace(/[*_#\x60]/g,'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').trim()
 function dated(s){
@@ -67,7 +71,9 @@ function inputs(folder,recurse){
 inputs(root,true)
 if(!process.env.RADAR_REPORTS&&process.env.RADAR_SKIP_STAGING!=='1')inputs('.staging',false)
 for(const [file,path] of [...archives.entries()].sort()){
- const m=/^(daily_summary|weekly|semimonthly|monthly|quarterly|semiannual|annual)_(\d{4}(?:-(?:\d\d(?:-\d\d|-[AB])?|W\d\d|Q[1-4]|H[12]))?)\.md$/.exec(file)
+ const part=file.match(/^([a-z_]+)_(\d{4}-\d\d-\d\d)\.md$/)
+ const sub=part&&Object.hasOwn(directions,part[1])?part:null
+ const m=sub||/^(daily_summary|weekly|semimonthly|monthly|quarterly|semiannual|annual)_(\d{4}(?:-(?:\d\d(?:-\d\d|-[AB])?|W\d\d|Q[1-4]|H[12]))?)\.md$/.exec(file)
  if(m&&((m[1]==='semimonthly')!==/-[AB]$/.test(m[2])))throw Error('无效半月报文件名 '+file)
  if(!m&&(process.env.RADAR_REPORTS||path.startsWith('.staging')))continue
  let day
@@ -110,16 +116,16 @@ for(const [file,path] of [...archives.entries()].sort()){
   if(existsSync(out)&&read(out,'utf8')!==original)throw Error('与存档同名且内容不同，请人工核对 '+file)
   save(out,original)
  }
- const caption=(m&&period.startsWith('2026-')&&labels[period.slice(5)])||title
+ const caption=sub?directions[kind]+'日报 · '+period:(m&&period.startsWith('2026-')&&labels[period.slice(5)])||title
  const digest=createHash('sha256').update(original).digest('hex')
  const tags=topics.filter(t=>sections.some(s=>s.tags.includes(t)))
- reports.push({id,title:caption,originalTitle:title,source:out.split('/').map(encodeURIComponent).join('/'),digest,period,kind:types[kind],date:dates,sections,tags})
+ reports.push({id,title:caption,originalTitle:title,source:out.split('/').map(encodeURIComponent).join('/'),digest,period,kind:sub?'分报':types[kind],date:dates,sections,tags,...(sub?{direction:kind,parent:'daily_summary-'+period}:{} )})
 }
 reports.sort((a,b)=>b.date.localeCompare(a.date))
 if(!reports.length)throw Error('没有可展示的技术报告')
 const counts=topics.map(name=>reports.filter(d=>d.tags.includes(name)).length)
-const data=JSON.stringify({reports,topics,counts,types:Object.values(types)}).replaceAll('<','\\u003c')
+const data=JSON.stringify({reports,topics,counts,types:Object.values(types),directions}).replaceAll('<','\\u003c')
 const source=read('index.html','utf8').replace('/*SITE_CSS*/',()=>read('style.css','utf8')).replace('/*SITE_DATA*/',()=>data).replace('/*SITE_JS*/',()=>read('app.js','utf8'))
 save('docs/index.html',source)
 if(existsSync('public-blog/.openai/hosting.json'))save('public-blog/dist/index.html',source)
-console.log('Built',reports.length,'summaries.',reports.map(d=>d.period).join(' '))
+console.log('Built',reports.length,'reports.',reports.map(d=>d.period).join(' '))

@@ -41,7 +41,11 @@ const chosen=[
 function heading(small,big){return '<div class="over">'+small+'</div><h1>'+big+'<em>.</em></h1>'}
 function home(){
  const picks=latest.sections.filter(s=>!s.lead&&s.title!=='正文'&&!s.title.startsWith('来源')).slice(0,4)
- const focus=latest.period==='2026-W52'?chosen:(picks.length?picks:latest.sections.slice(0,1)).map(s=>[latest.kind,s.title==='正文'?toText(s.html).trim().slice(0,50):s.title,s.title])
+ const lead=latest.sections.find(s=>s.lead)
+ const items=document.createElement('div')
+ items.innerHTML=lead?.html||''
+ const headlines=[...items.querySelectorAll('ol>li')].slice(0,4).map((li,i)=>['重点 '+(i+1),(li.querySelector('strong')||li).textContent.trim().slice(0,54),lead.title])
+ const focus=headlines.length>=3?headlines:latest.period==='2026-W52'?chosen:(picks.length?picks:latest.sections.slice(0,1)).map(s=>[latest.kind,s.title==='正文'?toText(s.html).trim().slice(0,50):s.title,s.title])
  content.innerHTML='<section class="hero"><div>'+heading('DANER　/　TECH RADAR','技术雷达')+'<p>追踪大模型训练、推理和智能体的进展，<br>记录那些值得再看一眼的变化。</p></div>'+terrain()+'</section>'+
  '<section class="featured"><div class="feature"><div class="over"><i></i> 最新'+latest.kind+'　 /　 '+date(latest)+'</div><h2><a href="'+href(latest)+'">'+escapeHtml(latest.title)+'</a></h2><a class="action" href="'+href(latest)+'">阅读完整'+latest.kind+'</a></div><div class="picks">'+focus.map(([t,title,section],i)=>{
  const ix=latest.sections.findIndex(s=>section==='本期重点'?s.lead:s.title.toLowerCase().includes(section.toLowerCase()))

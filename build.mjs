@@ -36,13 +36,15 @@ const labels = {
 }
 const topics=['Megatron','SGLang','vLLM','Agentic RL','MoE','verl','推理','DeepSeek','强化学习','CUDA','KV Cache','NCCL','FP8','DeepSpeed','Triton','MTP','GRPO','RLVR','Qwen','OpenRLHF','FSDP','AReaL','Rollout','量化']
 const terms=topics.map((n)=>new RegExp(n==='KV Cache'?'KV(?:[ -]?Cache| 缓存| 池)':n==='Agentic RL'?'Agentic[ -]RL':n,'i'))
-const types={daily_summary:'日报',weekly:'周报',monthly:'月报',quarterly:'季报',semiannual:'半年报',annual:'年报'}
+const types={daily_summary:'日报',weekly:'周报',semimonthly:'半月报',monthly:'月报',quarterly:'季报',semiannual:'半年报',annual:'年报'}
 const plain=s=>s.replace(/[*_#\x60]/g,'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').trim()
 function dated(s){
- const [y,n='12']=s.split('-')
+ const [y,n='12',half]=s.split('-')
+ if(half==='A')return y+'-'+n+'-15'
+ if(half==='B')return new Date(Date.UTC(+y,+n,0)).toISOString().slice(0,10)
  if(n.startsWith('W')){
   const d=new Date(Date.UTC(+y,0,4))
-  d.setUTCDate(4-(d.getUTCDay()+6)%7+7*(Number(n.slice(1))-1)+4)
+  d.setUTCDate(4-(d.getUTCDay()+6)%7+7*(Number(n.slice(1))-1)+(s<='2026-W52'?4:6))
   return d.toISOString().slice(0,10)
  }
  if(s.length===10)return s
@@ -63,9 +65,10 @@ function inputs(folder,recurse){
  }
 }
 inputs(root,true)
-if(!process.env.RADAR_REPORTS)inputs('.staging',false)
+if(!process.env.RADAR_REPORTS&&process.env.RADAR_SKIP_STAGING!=='1')inputs('.staging',false)
 for(const [file,path] of [...archives.entries()].sort()){
- const m=/^(daily_summary|weekly|monthly|quarterly|semiannual|annual)_(\d{4}(?:-(?:\d\d(?:-\d\d)?|W\d\d|Q[1-4]|H[12]))?)\.md$/.exec(file)
+ const m=/^(daily_summary|weekly|semimonthly|monthly|quarterly|semiannual|annual)_(\d{4}(?:-(?:\d\d(?:-\d\d|-[AB])?|W\d\d|Q[1-4]|H[12]))?)\.md$/.exec(file)
+ if(m&&((m[1]==='semimonthly')!==/-[AB]$/.test(m[2])))throw Error('无效半月报文件名 '+file)
  if(!m&&(process.env.RADAR_REPORTS||path.startsWith('.staging')))continue
  let day
  if(!m){

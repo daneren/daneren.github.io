@@ -2,7 +2,7 @@
   "name": "daner-radar",
   "private": true,
   "type": "module",
-  "scripts": {"build":"node build.mjs","sync":"node sync.mjs","test":"node check.mjs"},
+  "scripts": {"build":"node build.mjs","test":"node check.mjs"},
   "dependencies": {
     "unified": "11.0.5",
     "remark-parse": "11.0.0",

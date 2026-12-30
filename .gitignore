@@ -1,0 +1,12 @@
+dist/
+node_modules/
+.DS_Store
+.env*
+/public-blog/
+/*.tar.gz
+/.qoder/
+/.private/
+/.staging/
+/.sync-lock/
+/deliveries/
+*.log

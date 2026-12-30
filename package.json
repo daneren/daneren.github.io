@@ -1,0 +1,13 @@
+{
+  "name": "daner-radar",
+  "private": true,
+  "type": "module",
+  "scripts": {"build":"node build.mjs","sync":"node sync.mjs","test":"node check.mjs"},
+  "dependencies": {
+    "unified": "11.0.5",
+    "remark-parse": "11.0.0",
+    "remark-gfm": "4.0.1",
+    "remark-rehype": "11.1.2",
+    "rehype-stringify": "10.0.1"
+  }
+}

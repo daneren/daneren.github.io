@@ -84,7 +84,7 @@ function home(){
   used.add(r.date)
   return true
  }).slice(0,3)
- content.innerHTML='<section class="hero"><div>'+heading('DANER　/　TECH RADAR','技术雷达')+'<p>追踪大模型训练、推理和智能体的进展，<br>记录那些值得再看一眼的变化。</p></div>'+terrain()+'</section>'+
+ content.innerHTML='<section class="hero"><div>'+heading('DANER　/　TECH RADAR','技术雷达')+'<p>追踪大模型训练、推理和智能体的进展，<br>记录那些值得再看一眼的变化。<br>日报以运行当天（北京时间）为期号，统计截止见各期。</p></div>'+terrain()+'</section>'+
  '<section class="featured"><div class="feature"><div class="over"><i></i> 最新'+latest.kind+'　 /　 '+date(latest)+'</div><h2><a href="'+href(latest)+'">'+escapeHtml(latest.title)+'</a></h2><a class="action" href="'+href(latest)+'">'+(latest.waiting?'浏览本期分报':'阅读完整'+latest.kind)+'</a></div><div class="picks">'+(latest.waiting?'<p class="note">本期汇总待更新，已发布的分报可直接阅读。</p>':'')+focus.map(([t,title,section],i)=>{
  const ix=latest.sections.findIndex(s=>section==='本期重点'?s.lead:s.title.toLowerCase().includes(section.toLowerCase()))
  return '<a href="'+href(latest)+'/'+Math.max(ix,0)+'"><div><small>'+t+'</small><strong>'+escapeHtml(title)+'</strong></div></a>'
